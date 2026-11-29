@@ -52,6 +52,12 @@ def compile_delivery(
         "model": model,
         "evaluation": assessment.report,
         "evaluation_passed": assessment.test_passed,
+        "estimator_selection": assessment.report["estimator_selection"],
+        "manual_estimator_groups": [
+            group
+            for group, verdict in assessment.estimator_verdicts.items()
+            if verdict.manual_review
+        ],
         "drift": {
             "checked": drift.assessed,
             "manual_required": drift.blocked,

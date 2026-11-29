@@ -27,6 +27,7 @@ class Assessment:
     radius: float | None
     test_passed: bool
     report: dict
+    estimator_verdicts: dict = None
 
 
 @dataclass(frozen=True)
@@ -36,3 +37,4 @@ class ScoreCard:
     prior: float
     lower: float | None
     upper: float | None
+    operative: float

@@ -8,7 +8,7 @@
 | --- | --- | --- | --- | --- |
 | M1 | cabinet_telemetry | 单据接入与时点裁决 | `src/frostslot/cabinet_telemetry/service.py` | `tests/test_cabinet_telemetry.py` |
 | M2 | coil_condition | 业务特征与时点档案 | `src/frostslot/coil_condition/service.py` | `tests/test_coil_condition.py` |
-| M3 | recovery_neighbors | 训练、估计与基线 | `src/frostslot/recovery_neighbors/service.py` | `tests/test_recovery_neighbors.py` |
+| M3 | recovery_neighbors | 训练、估计、基线与分组估法选择 | `src/frostslot/recovery_neighbors/service.py` | `tests/test_recovery_neighbors.py`、`tests/test_estimator_selection.py` |
 | M4 | fridge_replay | 时间回放与核验 | `src/frostslot/fridge_replay/service.py` | `tests/test_fridge_replay.py` |
 | M5 | store_regimes | 群组偏移与可信分派 | `src/frostslot/store_regimes/service.py` | `tests/test_store_regimes.py` |
 | M6 | trade_windows | 业务锁与资源分派 | `src/frostslot/trade_windows/service.py` | `tests/test_trade_windows.py` |
@@ -28,3 +28,6 @@
 | TRAP-44 | 稀疏或常量参考出现越界值时拦住自动分派 | `src/frostslot/store_regimes/service.py` | `tests/test_store_regimes.py::test_constant_distribution_detects_outside` |
 | TRAP-53 | 同批重排仍得到相同证据和决策 | `src/frostslot/defrost_ticket/service.py` | `tests/test_defrost_ticket.py::test_report_is_permutation_invariant` |
 | TRAP-54 | 单笔推理与合并调用的结果一致 | `src/frostslot/recovery_neighbors/service.py` | `tests/test_recovery_neighbors.py::test_score_is_batch_invariant` |
+| TRAP-55 | 换法证据只取独立回放段，训练/校准回执不参与选择 | `src/frostslot/recovery_neighbors/selection.py` | `tests/test_estimator_selection.py::test_selector_only_uses_independent_holdout_receipts` |
+| TRAP-56 | 两套估法同组均低估过半则整组转人工且不占工位 | `src/frostslot/engine.py` | `tests/test_estimator_routing.py::test_manual_estimator_group_never_occupies_a_station` |
+| TRAP-57 | 新估法低估更多时平均误差再低也不换，排窗只按选中估法取数 | `src/frostslot/trade_windows/domain.py` | `tests/test_trade_windows.py::test_held_request_uses_selected_estimator_not_the_unselected_trained_one` |

@@ -2,9 +2,28 @@ from dataclasses import replace
 
 import pytest
 
+from frostslot.cabinet_telemetry.contracts import Observation
+from frostslot.coil_condition.contracts import Signal
+from frostslot.fridge_replay.contracts import ScoreCard
+from frostslot.store_regimes.contracts import Gate
 from frostslot.trade_windows.contracts import Request
-from frostslot.trade_windows.domain import resource_limit
+from frostslot.trade_windows.domain import project_request, resource_limit
 from frostslot.trade_windows.service import allocate_requests
+from frostslot.settings import FIELD_BOUNDS, GROUPS
+
+
+def _card(*, estimate, prior, operative):
+    record = Observation(
+        "LOCK",
+        GROUPS[0],
+        12,
+        12,
+        1,
+        30,
+        {key: (lo + hi) / 2 for key, (lo, hi) in FIELD_BOUNDS.items()},
+    )
+    signal = Signal(record, (1.0, 1.0, 1.0, 1.0), (0.0, 0.0, 0.0, 0.0), (), GROUPS[0])
+    return ScoreCard(signal, estimate, prior, None, None, operative)
 
 
 def case(case_id="A", cohort="one", priority=8.0, unit=1, slot=37, status="candidate"):
@@ -98,3 +117,30 @@ def test_zero_capacity_preserves_existing_hard_lock():
         ("A", "deferred"),
         ("B", "held"),
     ]
+
+
+def test_held_request_uses_selected_estimator_not_the_unselected_trained_one():
+    # 组当班选择基线（operative=prior），门限放行但单据被业务锁拦下：
+    # 投影上的估值得分仍必须是当班基线，不能夹带未选中的新估法。
+    card = _card(estimate=110.96, prior=65.32, operative=65.32)
+    # 占用销售窗口触发 BUSINESS_LOCK，且关键测量齐全。
+    locked_record = replace(
+        card.signal.record,
+        reported={**card.signal.record.reported, "occupancy": 90.0, "idle_window": 20.0},
+    )
+    locked = replace(card, signal=replace(card.signal, record=locked_record))
+    request = project_request(locked, Gate(True, (), "trained"))
+    assert request.status == "held" and request.reason == "BUSINESS_LOCK"
+    assert request.estimate == pytest.approx(65.32, abs=1e-6)
+    assert request.source == "trained"
+
+
+def test_operative_score_drives_priority_and_units_when_trained_selected():
+    card = _card(estimate=40.0, prior=20.0, operative=40.0)
+    request = project_request(card, Gate(True, (), "trained"))
+    assert request.estimate == pytest.approx(40.0)
+    baseline_request = project_request(
+        replace(card, operative=20.0), Gate(True, (), "trained")
+    )
+    assert baseline_request.estimate == pytest.approx(20.0)
+    assert request.priority >= baseline_request.priority

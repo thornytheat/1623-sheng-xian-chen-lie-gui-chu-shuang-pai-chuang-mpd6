@@ -15,7 +15,8 @@ def project_request(card, gate, calendar_day=None) -> Request:
     frost_mm = values["frost_mm"]
     occupancy = values["occupancy"]
     idle_window = values["idle_window"]
-    score = card.estimate if gate.allowed else card.prior
+    # 排窗按该组选中的当班估法取数；门限不放行时一律回落到组内基线。
+    score = card.operative if gate.allowed else card.prior
     blocked = idle_window < 18 or occupancy > 78
     priority = max(
         0, (score - 8) * (1 + frost_mm / 22) - max(0, score - idle_window) * 2

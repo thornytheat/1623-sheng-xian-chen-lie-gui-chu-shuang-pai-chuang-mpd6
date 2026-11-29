@@ -11,6 +11,7 @@ from .coil_condition.service import (
     trace,
 )
 from .recovery_neighbors.service import fit, forecast_card
+from .recovery_neighbors.selection import REASON_DUAL_UNDERESTIMATE
 from .fridge_replay.service import backcheck, score_card, split
 from .store_regimes.service import decide, readiness, review, shift_alerts
 from .trade_windows.service import (
@@ -56,6 +57,14 @@ def plan(packet=None, *, as_of=DEFAULT_DAY, capacity=DEFAULT_BUDGET):
     details = {}
     for signal in ready:
         rules = decide(signal, shifts, assessment.test_passed, history)
+        verdict = assessment.estimator_verdicts[signal.record.group]
+        if verdict.manual_review and REASON_DUAL_UNDERESTIMATE not in rules.reasons:
+            rules = replace(
+                rules,
+                allowed=False,
+                reasons=(*rules.reasons, REASON_DUAL_UNDERESTIMATE),
+                source="incumbent",
+            )
         estimate = score_card(model, assessment, signal)
         fields = signal.record.reported
         filled = {
@@ -64,7 +73,8 @@ def plan(packet=None, *, as_of=DEFAULT_DAY, capacity=DEFAULT_BUDGET):
             else fields[key]
             for key, (lo, hi) in FIELD_BOUNDS.items()
         }
-        operative_score = estimate.estimate if rules.allowed else estimate.prior
+        # 排窗按该组选中的当班估法取数：新估法未被选中时仍回落到组内基线。
+        operative_score = estimate.operative if rules.allowed else estimate.prior
         operating = operational_check(filled, operative_score)
         local = context(
             signal,
@@ -82,6 +92,9 @@ def plan(packet=None, *, as_of=DEFAULT_DAY, capacity=DEFAULT_BUDGET):
             **trace(signal),
             "trained_estimate": estimate.estimate,
             "incumbent_estimate": estimate.prior,
+            "selected_estimator": verdict.selected,
+            "estimator_manual_review": verdict.manual_review,
+            "estimator_reasons": list(verdict.reasons),
             "trust_reasons": list(rules.reasons),
             "used_source": rules.source,
             "operational_check": operating,

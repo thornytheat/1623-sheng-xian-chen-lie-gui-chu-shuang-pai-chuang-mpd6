@@ -96,10 +96,13 @@ def test_covariate_lengths_survive_batch_and_release_projection(report, learning
         assert len(evidence["features"]) == len(evidence["standardized"]) == 4
         assert evidence["incumbent_estimate"] == pytest.approx(computed.prior)
         if entry["source"] == "trained":
-            assert entry["estimate"] == pytest.approx(computed.estimate, abs=0.000001)
+            assert entry["estimate"] == pytest.approx(computed.estimate, abs=1e-6)
         else:
-            assert entry["estimate"] == pytest.approx(computed.prior, abs=0.000001)
+            # 门限不放行时排窗取数必须回到组内基线，优先于组级估法选择。
+            assert entry["estimate"] == pytest.approx(computed.prior, abs=1e-6)
+            assert computed.operative in {computed.estimate, computed.prior}
         if computed.lower is not None:
             assert computed.lower <= computed.estimate <= computed.upper
         if entry["status"] == "allocated":
             assert not evidence["trust_reasons"]
+            assert evidence["selected_estimator"] == "trained"

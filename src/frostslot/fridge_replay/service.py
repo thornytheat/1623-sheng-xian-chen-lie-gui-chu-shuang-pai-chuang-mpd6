@@ -3,6 +3,7 @@ from dataclasses import replace
 
 from ..cabinet_telemetry.service import known_labels
 from ..recovery_neighbors.service import score
+from ..recovery_neighbors.selection import as_report, select_estimators
 from ..settings import METRIC_LABEL, TARGET
 from .contracts import Assessment, Folds, Paired, ScoreCard
 from .evaluation import apply_calibration, calibrate, evaluate, percentile
@@ -52,6 +53,8 @@ def backcheck(signals, intake, bounds, model):
         replace(row, predicted=apply_calibration(row.predicted, steps))
         for row in holdout
     ]
+    # 换法证据只取自独立回放段；训练段与校准段回执参与过拟合，不计入。
+    verdicts = select_estimators(evidence)
     radius = (
         None
         if TARGET in {"binary", "anomaly"} or len(calibration) < 16
@@ -93,6 +96,7 @@ def backcheck(signals, intake, bounds, model):
         ],
         "calibration_points": len(steps),
         "interval_radius": radius,
+        "estimator_selection": as_report(verdicts),
     }
     gate = (
         passed
@@ -100,7 +104,7 @@ def backcheck(signals, intake, bounds, model):
         and len(calibration) >= 16
         and overall["observed_support"] >= 16
     )
-    return Assessment(steps, radius, gate, report)
+    return Assessment(steps, radius, gate, report, verdicts)
 
 
 def score_card(model, assessment, signal):
@@ -112,4 +116,8 @@ def score_card(model, assessment, signal):
         else None
     )
     upper = estimate + assessment.radius if assessment.radius is not None else None
-    return ScoreCard(signal, estimate, prior, lower, upper)
+    # 当班估法由组级选择裁决：未选新估法的组，排窗一律使用组内基线。
+    verdict = assessment.estimator_verdicts.get(signal.record.group)
+    use_trained = verdict is not None and verdict.selected == "trained"
+    operative = estimate if use_trained else prior
+    return ScoreCard(signal, estimate, prior, lower, upper, operative)
